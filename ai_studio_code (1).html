@@ -1,0 +1,2405 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SeatSense: Library Reading Hall Seat Finder</title>
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & THEME VARIABLES
+       Calm teal/blue palette. Green, amber, and red are reserved strictly for
+       results, test statuses, and hall seat states.
+       ========================================================================== */
+    :root {
+      --bg-page: #f3f8fa;
+      --bg-surface: #ffffff;
+      --bg-subtle: #e8f1f5;
+      --bg-nav: rgba(255, 255, 255, 0.92);
+      --text-main: #0f2936;
+      --text-muted: #476473;
+      --border-subtle: #d6e6ed;
+      --border-strong: #b6d0dc;
+
+      /* Calm primary teal/blue accents */
+      --primary: #0e7490;
+      --primary-hover: #095a70;
+      --primary-soft: #e0f2f7;
+      --primary-soft-text: #0b5368;
+      --focus-ring: #0284c7;
+
+      /* Neutral chip palette for Unit II 5-element framing (no red/amber/green) */
+      --chip-1-bg: #e0f2fe; --chip-1-text: #075985;
+      --chip-2-bg: #cffafe; --chip-2-text: #155e75;
+      --chip-3-bg: #e0e7ff; --chip-3-text: #3730a3;
+      --chip-4-bg: #f1f5f9; --chip-4-text: #334155;
+      --chip-5-bg: #ede9fe; --chip-5-text: #5b21b6;
+
+      /* Semantic colors: strictly for results & seat states */
+      --green-bg: #ecfdf5;
+      --green-border: #6ee7b7;
+      --green-text: #065f46;
+      --green-solid: #10b981;
+
+      --amber-bg: #fffbeb;
+      --amber-border: #fcd34d;
+      --amber-text: #92400e;
+      --amber-solid: #f59e0b;
+
+      --red-bg: #fef2f2;
+      --red-border: #fca5a5;
+      --red-text: #991b1b;
+      --red-solid: #ef4444;
+
+      --grey-seat-bg: #e2e8f0;
+      --grey-seat-border: #94a3b8;
+      --grey-seat-text: #334155;
+
+      --shadow-sm: 0 2px 8px rgba(15, 41, 54, 0.05);
+      --shadow-md: 0 8px 24px rgba(15, 41, 54, 0.07);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #0b161c;
+      --bg-surface: #12222b;
+      --bg-subtle: #192e3a;
+      --bg-nav: rgba(18, 34, 43, 0.94);
+      --text-main: #ecf5f8;
+      --text-muted: #9eb7c4;
+      --border-subtle: #233c4a;
+      --border-strong: #325366;
+
+      --primary: #22a6c7;
+      --primary-hover: #38bde0;
+      --primary-soft: #133847;
+      --primary-soft-text: #9ee5f7;
+      --focus-ring: #38bdf8;
+
+      --chip-1-bg: #0c354d; --chip-1-text: #bae6fd;
+      --chip-2-bg: #113b47; --chip-2-text: #a5f3fc;
+      --chip-3-bg: #1e2452; --chip-3-text: #c7d2fe;
+      --chip-4-bg: #1e293b; --chip-4-text: #cbd5e1;
+      --chip-5-bg: #2e1f4d; --chip-5-text: #ddd6fe;
+
+      --green-bg: #072c22;
+      --green-border: #10b981;
+      --green-text: #a7f3d0;
+      --green-solid: #10b981;
+
+      --amber-bg: #2e2007;
+      --amber-border: #f59e0b;
+      --amber-text: #fde68a;
+      --amber-solid: #f59e0b;
+
+      --red-bg: #331014;
+      --red-border: #ef4444;
+      --red-text: #fecaca;
+      --red-solid: #ef4444;
+
+      --grey-seat-bg: #243442;
+      --grey-seat-border: #52687a;
+      --grey-seat-text: #cbd5e1;
+
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    /* ==========================================================================
+       2. BASE STYLES & ACCESSIBILITY
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-size: 16px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle fade-in animation */
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .fade-in {
+      animation: fadeInUp 0.4s ease both;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    .section {
+      padding: 52px 0;
+      scroll-margin-top: 76px;
+    }
+
+    .section-header {
+      margin-bottom: 24px;
+    }
+
+    .section-eyebrow {
+      display: inline-block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      margin: 0 0 8px;
+      font-size: clamp(1.5rem, 3vw, 2rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .section-subtitle {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 1.02rem;
+      max-width: 68ch;
+    }
+
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Buttons (min 44px touch target) */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 650;
+      cursor: pointer;
+      border: 1.5px solid transparent;
+      text-decoration: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.06s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background-color: var(--bg-subtle);
+      color: var(--text-main);
+      border-color: var(--border-subtle);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-strong);
+      background-color: var(--primary-soft);
+    }
+
+    .btn-sm {
+      min-height: 44px;
+      padding: 8px 14px;
+      font-size: 0.92rem;
+    }
+
+    /* ==========================================================================
+       3. STICKY NAVIGATION
+       ========================================================================== */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background-color: var(--bg-nav);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 64px;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-main);
+      font-weight: 800;
+      font-size: 1.12rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background-color: var(--primary);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .nav-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.94rem;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .nav-links a:hover,
+    .nav-links a.is-active {
+      color: var(--primary);
+      background-color: var(--primary-soft);
+    }
+
+    .nav-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-surface);
+      color: var(--text-main);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .icon-btn:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    /* Mobile drawer */
+    .mobile-menu {
+      display: none;
+      padding: 8px 16px 16px;
+      border-top: 1px solid var(--border-subtle);
+      background-color: var(--bg-surface);
+    }
+
+    .mobile-menu.is-open {
+      display: block;
+    }
+
+    .mobile-menu ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mobile-menu a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      color: var(--text-main);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .mobile-menu a:hover {
+      background-color: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    @media (min-width: 900px) {
+      .nav-links {
+        display: flex;
+      }
+      #menuToggleBtn {
+        display: none;
+      }
+      .mobile-menu {
+        display: none !important;
+      }
+    }
+
+    /* ==========================================================================
+       4. SECTION 1: HOME / HERO
+       ========================================================================== */
+    .hero {
+      padding: 44px 0 36px;
+    }
+
+    .hero-card {
+      background: linear-gradient(145deg, var(--bg-surface) 0%, var(--primary-soft) 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: 24px;
+      padding: 30px 22px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--primary-soft-text);
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.8rem, 4.5vw, 2.75rem);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      max-width: 18ch;
+    }
+
+    .hero-problem {
+      margin: 0 0 24px;
+      font-size: 1.08rem;
+      color: var(--text-muted);
+      max-width: 62ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .hero-card {
+        padding: 42px 36px;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .stat-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .stat-number {
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.1;
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-weight: 650;
+      font-size: 0.98rem;
+    }
+
+    .stat-note {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* ==========================================================================
+       5. SECTION 2: SEAT CHECKER
+       ========================================================================== */
+    .checker-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 820px) {
+      .checker-layout {
+        grid-template-columns: 1.1fr 0.9fr;
+        align-items: start;
+      }
+    }
+
+    .form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .field .helper {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .input-box {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 14px;
+      font-size: 1.2rem;
+      font-weight: 650;
+      font-family: inherit;
+      color: var(--text-main);
+      background-color: var(--bg-page);
+      border: 2px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .input-box:focus {
+      outline: none;
+      border-color: var(--focus-ring);
+      background-color: var(--bg-surface);
+    }
+
+    .examples-wrap {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .examples-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin: 0 0 10px;
+    }
+
+    .chip-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Result panel */
+    .result-box {
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      border: 2px solid var(--border-subtle);
+      background-color: var(--bg-surface);
+    }
+
+    .result-box.state-green {
+      background-color: var(--green-bg);
+      border-color: var(--green-border);
+      color: var(--green-text);
+    }
+
+    .result-box.state-amber {
+      background-color: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber-text);
+    }
+
+    .result-box.state-red {
+      background-color: var(--red-bg);
+      border-color: var(--red-border);
+      color: var(--red-text);
+    }
+
+    .result-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .result-icon {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .result-message {
+      margin: 0;
+      font-size: 1.18rem;
+      font-weight: 750;
+      line-height: 1.35;
+    }
+
+    /* Queue progress bar */
+    .queue-meter {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(128, 128, 128, 0.25);
+    }
+
+    .queue-labels {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.9rem;
+      font-weight: 650;
+      margin-bottom: 8px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      background-color: rgba(15, 41, 54, 0.14);
+      overflow: hidden;
+      position: relative;
+    }
+
+    [data-theme="dark"] .progress-track {
+      background-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background-color: currentColor;
+      transition: width 0.3s ease;
+    }
+
+    .queue-caption {
+      margin: 6px 0 0;
+      font-size: 0.86rem;
+      opacity: 0.9;
+    }
+
+    /* Working toggle */
+    .working-toggle-row {
+      margin-top: 14px;
+    }
+
+    .working-steps {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-surface);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.92rem;
+    }
+
+    .working-steps ol {
+      margin: 6px 0 0;
+      padding-left: 20px;
+    }
+
+    .working-steps li + li {
+      margin-top: 4px;
+    }
+
+    /* History list */
+    .history-card {
+      margin-top: 16px;
+    }
+
+    .history-list {
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.9rem;
+    }
+
+    .history-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+
+    .badge-green { background-color: var(--green-bg); color: var(--green-text); border: 1px solid var(--green-border); }
+    .badge-amber { background-color: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
+    .badge-red { background-color: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); }
+
+    /* ==========================================================================
+       6. SECTION 3: INTERACTIVE HALL MAP
+       ========================================================================== */
+    .hall-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .hall-counters {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .counter-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      border: 1.5px solid transparent;
+    }
+
+    .counter-free { background-color: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
+    .counter-occupied { background-color: var(--grey-seat-bg); color: var(--grey-seat-text); border-color: var(--grey-seat-border); }
+    .counter-bag { background-color: var(--amber-bg); color: var(--amber-text); border-color: var(--amber-border); }
+
+    @media (max-width: 580px) {
+      .hall-counters {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .hall-grid-scroll {
+      overflow-x: auto;
+      padding-bottom: 8px;
+    }
+
+    .hall-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(44px, 1fr));
+      gap: 8px;
+      min-width: 510px;
+    }
+
+    .seat-btn {
+      min-height: 44px;
+      border-radius: var(--radius-sm);
+      border: 2px solid transparent;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.1;
+      transition: transform 0.08s ease;
+    }
+
+    .seat-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .seat-btn[data-state="free"] {
+      background-color: var(--green-bg);
+      border-color: var(--green-border);
+      color: var(--green-text);
+    }
+
+    .seat-btn[data-state="occupied"] {
+      background-color: var(--grey-seat-bg);
+      border-color: var(--grey-seat-border);
+      color: var(--grey-seat-text);
+    }
+
+    .seat-btn[data-state="bag"] {
+      background-color: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber-text);
+    }
+
+    .seat-btn.bag-counted-free[data-state="bag"] {
+      border-style: dashed;
+      box-shadow: inset 0 0 0 2px var(--green-solid);
+    }
+
+    .hall-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 14px;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      display: inline-block;
+      border: 1.5px solid transparent;
+    }
+
+    .dot-free { background-color: var(--green-bg); border-color: var(--green-solid); }
+    .dot-occupied { background-color: var(--grey-seat-bg); border-color: var(--grey-seat-border); }
+    .dot-bag { background-color: var(--amber-bg); border-color: var(--amber-solid); }
+
+    .hall-footer {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .toggle-label input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       7. SECTION 4: COMPARE METHODS
+       ========================================================================== */
+    .compare-inputs {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .compare-inputs {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    @media (min-width: 720px) {
+      .compare-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .method-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .method-tag {
+      display: inline-block;
+      width: fit-content;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background-color: var(--primary-soft);
+      color: var(--primary-soft-text);
+    }
+
+    .method-output {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      border: 1.5px solid var(--border-subtle);
+    }
+
+    .method-output.state-green { background-color: var(--green-bg); border-color: var(--green-border); color: var(--green-text); }
+    .method-output.state-amber { background-color: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-text); }
+    .method-output.state-red { background-color: var(--red-bg); border-color: var(--red-border); color: var(--red-text); }
+
+    .why-chosen-note {
+      margin-top: 16px;
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      background-color: var(--primary-soft);
+      color: var(--primary-soft-text);
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       8. SECTION 5: PROJECT STORY (UNITS I - IV, TESTS, LIMITATIONS)
+       ========================================================================== */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-subtle);
+      background-color: var(--bg-surface);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .tab-panel[hidden] {
+      display: none;
+    }
+
+    /* Observations list */
+    .obs-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .obs-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .obs-tag {
+      min-width: 42px;
+      text-align: center;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 0.82rem;
+      background-color: var(--primary-soft);
+      color: var(--primary-soft-text);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* Fishbone summary */
+    .fishbone-box {
+      padding: 18px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .fishbone-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    @media (min-width: 680px) {
+      .fishbone-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .fishbone-branch {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-surface);
+      border-left: 4px solid var(--primary);
+    }
+
+    .fishbone-branch h4 {
+      margin: 0 0 4px;
+      font-size: 0.95rem;
+      color: var(--primary);
+    }
+
+    .fishbone-branch p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+
+    /* Unit II: 5-element chips */
+    .framing-chips {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 700px) {
+      .framing-chips {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .framing-chip {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+    }
+
+    .framing-chip strong {
+      display: block;
+      font-size: 0.82rem;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+
+    .chip-c1 { background-color: var(--chip-1-bg); color: var(--chip-1-text); }
+    .chip-c2 { background-color: var(--chip-2-bg); color: var(--chip-2-text); }
+    .chip-c3 { background-color: var(--chip-3-bg); color: var(--chip-3-text); }
+    .chip-c4 { background-color: var(--chip-4-bg); color: var(--chip-4-text); }
+    .chip-c5 { background-color: var(--chip-5-bg); color: var(--chip-5-text); }
+
+    /* Pseudocode & flowchart */
+    .algo-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    @media (min-width: 780px) {
+      .algo-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .code-block {
+      margin: 0;
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    .flowchart-wrap {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: center;
+    }
+
+    .flowchart-svg {
+      width: 100%;
+      max-width: 420px;
+      height: auto;
+    }
+
+    /* Evaluation table */
+    .table-scroll {
+      overflow-x: auto;
+      margin-bottom: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+      min-width: 520px;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+
+    th {
+      background-color: var(--bg-page);
+      font-weight: 700;
+    }
+
+    .refinement-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 680px) {
+      .refinement-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .refinement-card {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* Test cases & limitations */
+    .story-bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      margin-top: 20px;
+    }
+
+    @media (min-width: 820px) {
+      .story-bottom-grid {
+        grid-template-columns: 1.25fr 0.75fr;
+      }
+    }
+
+    .test-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.9rem;
+    }
+
+    .test-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .limitations-list {
+      margin: 12px 0 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       9. SECTION 6: ABOUT & FOOTER
+       ========================================================================== */
+    .about-meta {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    @media (min-width: 600px) {
+      .about-meta {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .meta-box {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .meta-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 26px 0 38px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+  <!-- ========================================================================
+       STICKY NAVIGATION BAR
+       ======================================================================== -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#home" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14"/>
+            <path d="M4 15h16"/>
+            <path d="M9 19v2"/>
+            <path d="M15 19v2"/>
+          </svg>
+        </span>
+        <span>SeatSense</span>
+      </a>
+
+      <nav aria-label="Main navigation">
+        <ul class="nav-links">
+          <li><a href="#home">Home</a></li>
+          <li><a href="#checker">Seat Checker</a></li>
+          <li><a href="#hall-map">Hall Map</a></li>
+          <li><a href="#compare">Compare Methods</a></li>
+          <li><a href="#story">Project Story</a></li>
+          <li><a href="#about">About</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-controls">
+        <button type="button" id="themeToggleBtn" class="icon-btn" aria-label="Switch to dark mode" title="Toggle light or dark mode">
+          <svg id="themeIconSun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" hidden>
+            <circle cx="12" cy="12" r="5"/>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+          </svg>
+          <svg id="themeIconMoon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+
+        <button type="button" id="menuToggleBtn" class="icon-btn" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open navigation menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobileMenu" class="mobile-menu">
+      <ul>
+        <li><a href="#home">Home</a></li>
+        <li><a href="#checker">Seat Checker</a></li>
+        <li><a href="#hall-map">Hall Map</a></li>
+        <li><a href="#compare">Compare Methods</a></li>
+        <li><a href="#story">Project Story</a></li>
+        <li><a href="#about">About</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======================================================================
+         1. HOME
+         ====================================================================== -->
+    <section id="home" class="hero fade-in">
+      <div class="container">
+        <div class="hero-card">
+          <span class="hero-badge">Central Library · Ground-Floor Reading Hall</span>
+          <h1>Will you get a seat? Find out before you walk in.</h1>
+          <p class="hero-problem">
+            CSE students preparing for exams cannot find a free seat in the Central Library ground-floor reading hall between 5:00 and 6:00 pm on weekdays.
+          </p>
+
+          <div class="hero-actions">
+            <a href="#checker" class="btn btn-primary">Check my seat</a>
+            <a href="#hall-map" class="btn btn-secondary">See the hall map</a>
+          </div>
+
+          <div class="stats-grid" aria-label="Observed hall numbers on Mon 23 Nov">
+            <div class="stat-card">
+              <div class="stat-number">60 seats</div>
+              <div class="stat-label">All seats occupied</div>
+              <div class="stat-note">Observed Mon 23 Nov, 5:00–6:00 pm</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-number">~25 students</div>
+              <div class="stat-label">Searching for a seat</div>
+              <div class="stat-note">3 left after one walk round</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-number">7 seats</div>
+              <div class="stat-label">Held by bags only</div>
+              <div class="stat-note">No student present at the desk</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         2. SEAT CHECKER
+         ====================================================================== -->
+    <section id="checker" class="section fade-in">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Main Tool</span>
+          <h2 class="section-title">Seat Checker</h2>
+          <p class="section-subtitle">
+            Enter three quick counts at the hall entrance to check if you can sit now or how long your wait may be.
+          </p>
+        </div>
+
+        <div class="checker-layout">
+          <!-- Input card -->
+          <div class="card">
+            <form id="checkerForm" novalidate>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="checkerF">F: Free seats right now</label>
+                  <span class="helper" id="helperCheckerF">Count empty seats you see in the hall (0 or more).</span>
+                  <input class="input-box" id="checkerF" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 2" aria-describedby="helperCheckerF" />
+                </div>
+
+                <div class="field">
+                  <label for="checkerW">W: Students ahead of you looking for a seat</label>
+                  <span class="helper" id="helperCheckerW">Count people searching or waiting before you (0 or more).</span>
+                  <input class="input-box" id="checkerW" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 9" aria-describedby="helperCheckerW" />
+                </div>
+
+                <div class="field">
+                  <label for="checkerR">R: Seats freed per 10 minutes</label>
+                  <span class="helper" id="helperCheckerR">How many students left in the last 10 minutes (0 or more).</span>
+                  <input class="input-box" id="checkerR" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 4" aria-describedby="helperCheckerR" />
+                </div>
+
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                  <button type="submit" class="btn btn-primary" style="flex: 1;">Check my seat</button>
+                  <button type="button" id="checkerResetBtn" class="btn btn-secondary">Reset</button>
+                </div>
+              </div>
+            </form>
+
+            <div class="examples-wrap">
+              <p class="examples-title">Try an example:</p>
+              <div class="chip-buttons">
+                <button type="button" class="btn btn-secondary btn-sm example-btn" data-f="12" data-w="5" data-r="4">Easy (12,5,4)</button>
+                <button type="button" class="btn btn-secondary btn-sm example-btn" data-f="6" data-w="5" data-r="4">Boundary (6,5,4)</button>
+                <button type="button" class="btn btn-secondary btn-sm example-btn" data-f="2" data-w="9" data-r="4">Busy (2,9,4)</button>
+                <button type="button" class="btn btn-secondary btn-sm example-btn" data-f="3" data-w="8" data-r="0">Nothing freed (3,8,0)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Result + Working + History -->
+          <div>
+            <div id="checkerResultBox" class="result-box" aria-live="polite" aria-atomic="true">
+              <div class="result-header">
+                <div id="checkerResultIcon" class="result-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M12 16v-4"/>
+                    <path d="M12 8h.01"/>
+                  </svg>
+                </div>
+                <p id="checkerResultMsg" class="result-message">Enter your counts and select "Check my seat" to see your result.</p>
+              </div>
+
+              <!-- Queue progress bar -->
+              <div id="queueMeter" class="queue-meter" hidden>
+                <div class="queue-labels">
+                  <span id="queuePosLabel">Your position: -</span>
+                  <span id="queueSeatsLabel">Free seats: -</span>
+                </div>
+                <div class="progress-track" role="progressbar" id="queueProgressBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <div id="queueProgressFill" class="progress-fill"></div>
+                </div>
+                <p id="queueCaption" class="queue-caption"></p>
+              </div>
+
+              <!-- Show my working toggle -->
+              <div id="workingWrap" class="working-toggle-row" hidden>
+                <button type="button" id="workingToggleBtn" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="workingSteps">
+                  Show my working
+                </button>
+                <div id="workingSteps" class="working-steps" hidden></div>
+              </div>
+            </div>
+
+            <!-- Last 5 checks (in memory only) -->
+            <div class="card history-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <h3 style="margin: 0; font-size: 1rem;">Last 5 checks (this session)</h3>
+                <span style="font-size: 0.82rem; color: var(--text-muted);">In memory only</span>
+              </div>
+              <ul id="historyList" class="history-list">
+                <li style="color: var(--text-muted); font-size: 0.92rem;">No checks run yet.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         3. INTERACTIVE HALL MAP
+         ====================================================================== -->
+    <section id="hall-map" class="section fade-in">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Interactive 60-Seat Layout</span>
+          <h2 class="section-title">Hall Map (6 rows &times; 10 seats)</h2>
+          <p class="section-subtitle">
+            Tap or click any seat to cycle its state between Free, Occupied, and Held by bag only.
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="hall-toolbar">
+            <div class="chip-buttons">
+              <button type="button" id="load5pmBtn" class="btn btn-primary btn-sm">Load 5 pm example</button>
+              <button type="button" id="clearHallBtn" class="btn btn-secondary btn-sm">Clear hall</button>
+              <button type="button" id="randomizeHallBtn" class="btn btn-secondary btn-sm">Randomize</button>
+            </div>
+          </div>
+
+          <!-- Live Counters -->
+          <div class="hall-counters" aria-live="polite">
+            <div class="counter-pill counter-free">
+              <span>Free</span>
+              <span id="countFree">0</span>
+            </div>
+            <div class="counter-pill counter-occupied">
+              <span>Occupied</span>
+              <span id="countOccupied">0</span>
+            </div>
+            <div class="counter-pill counter-bag">
+              <span>Held by bag only</span>
+              <span id="countBag">0</span>
+            </div>
+          </div>
+
+          <!-- 6x10 Seat Grid -->
+          <div class="hall-grid-scroll">
+            <div id="hallGrid" class="hall-grid" role="group" aria-label="Reading hall 60-seat map"></div>
+          </div>
+
+          <!-- Legend -->
+          <div class="hall-legend" aria-label="Seat state legend">
+            <span class="legend-item"><span class="legend-dot dot-free"></span> Free</span>
+            <span class="legend-item"><span class="legend-dot dot-occupied"></span> Occupied</span>
+            <span class="legend-item"><span class="legend-dot dot-bag"></span> Held by bag only</span>
+          </div>
+
+          <!-- Toggle + Transfer to Seat Checker -->
+          <div class="hall-footer">
+            <div>
+              <label class="toggle-label">
+                <input type="checkbox" id="bagAsFreeToggle" />
+                <span>Count bag-only seats as free</span>
+              </label>
+              <div id="effectiveFreeNote" style="font-size: 0.9rem; color: var(--text-muted); margin-top: 2px;">
+                Free seats to send to Seat Checker: <strong>0</strong>
+              </div>
+            </div>
+
+            <button type="button" id="useMapInCheckerBtn" class="btn btn-primary">
+              Use these numbers in the Seat Checker
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         4. COMPARE METHODS
+         ====================================================================== -->
+    <section id="compare" class="section fade-in">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Design Decision</span>
+          <h2 class="section-title">Compare Methods</h2>
+          <p class="section-subtitle">
+            Test the same numbers with both methods side by side to see why a wait-time model helps students more than a plain yes/no check.
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="compare-inputs">
+            <div class="field">
+              <label for="compareF">F: Free seats</label>
+              <input class="input-box" id="compareF" type="number" inputmode="numeric" min="0" step="1" value="2" />
+            </div>
+            <div class="field">
+              <label for="compareW">W: Students ahead</label>
+              <input class="input-box" id="compareW" type="number" inputmode="numeric" min="0" step="1" value="9" />
+            </div>
+            <div class="field">
+              <label for="compareR">R: Freed per 10 min</label>
+              <input class="input-box" id="compareR" type="number" inputmode="numeric" min="0" step="1" value="4" />
+            </div>
+          </div>
+
+          <div class="compare-grid">
+            <!-- Approach A -->
+            <div class="card method-card" style="background-color: var(--bg-page);">
+              <span class="method-tag">Approach A</span>
+              <h3 style="margin: 0; font-size: 1.15rem;">Simple yes/no (is W &lt; F?)</h3>
+              <p style="margin: 0; font-size: 0.94rem; color: var(--text-muted);">
+                Checks only whether fewer students are ahead than free seats right now. Ignores R.
+              </p>
+              <div id="compareResultA" class="method-output" aria-live="polite"></div>
+            </div>
+
+            <!-- Approach B -->
+            <div class="card method-card" style="background-color: var(--bg-page);">
+              <span class="method-tag">Approach B (Chosen)</span>
+              <h3 style="margin: 0; font-size: 1.15rem;">Wait-time model with R</h3>
+              <p style="margin: 0; font-size: 0.94rem; color: var(--text-muted);">
+                Uses shortfall (W + 1 &minus; F) and seats freed per 10 minutes (R) to estimate wait time.
+              </p>
+              <div id="compareResultB" class="method-output" aria-live="polite"></div>
+            </div>
+          </div>
+
+          <div class="why-chosen-note">
+            Why Approach B was chosen: it tells students how long they will be without a seat, so they can decide whether to wait or study elsewhere.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         5. PROJECT STORY (UNITS I TO IV + TEST CASES + LIMITATIONS)
+         ====================================================================== -->
+    <section id="story" class="section fade-in">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Mini Project Walkthrough</span>
+          <h2 class="section-title">Project Story</h2>
+          <p class="section-subtitle">
+            Explore how the problem moved from field observation on Mon 23 Nov to a tested algorithm.
+          </p>
+        </div>
+
+        <div class="card">
+          <!-- Unit Tabs -->
+          <div class="tabs-bar" role="tablist" aria-label="Project units">
+            <button type="button" class="tab-btn" role="tab" id="tab-u1" aria-selected="true" aria-controls="panel-u1">Unit I: Observation</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-u2" aria-selected="false" aria-controls="panel-u2">Unit II: Problem Framing</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-u3" aria-selected="false" aria-controls="panel-u3">Unit III: Algorithm</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-u4" aria-selected="false" aria-controls="panel-u4">Unit IV: Evaluation</button>
+          </div>
+
+          <!-- Unit I Panel -->
+          <div id="panel-u1" class="tab-panel" role="tabpanel" aria-labelledby="tab-u1">
+            <h3 style="margin-top: 0;">Six Cleaned Observations (Mon 23 Nov, 5:00–6:00 pm)</h3>
+            <p style="color: var(--text-muted); margin-top: 0; font-size: 0.92rem;">
+              Labels: <strong>O</strong> = Observation, <strong>I</strong> = Inference, <strong>Int</strong> = Interpretation
+            </p>
+            <ul class="obs-list">
+              <li class="obs-item"><span class="obs-tag">O</span><span>All 60 seats in the Central Library ground-floor reading hall were occupied between 5:00 and 6:00 pm.</span></li>
+              <li class="obs-item"><span class="obs-tag">O</span><span>About 25 CSE students were searching the aisles for a free seat.</span></li>
+              <li class="obs-item"><span class="obs-tag">O</span><span>Seven seats held only bags, with no student sitting at those desks.</span></li>
+              <li class="obs-item"><span class="obs-tag">O</span><span>Three students left the reading hall after completing one walk round without finding a seat.</span></li>
+              <li class="obs-item"><span class="obs-tag">I</span><span>Students cannot tell before entering whether any seat is open or how soon one will open.</span></li>
+              <li class="obs-item"><span class="obs-tag">Int</span><span>Bag-held seats and missing wait information waste exam-week study time and add crowding.</span></li>
+            </ul>
+
+            <div class="fishbone-box">
+              <h4 style="margin: 0; font-size: 1rem;">Fishbone Summary &rarr; Effect: Students cannot find a free seat (5–6 pm)</h4>
+              <div class="fishbone-grid">
+                <div class="fishbone-branch">
+                  <h4>Capacity</h4>
+                  <p>All 60 ground-floor seats are full during the weekday exam-week rush.</p>
+                </div>
+                <div class="fishbone-branch">
+                  <h4>People &amp; Demand</h4>
+                  <p>About 25 students search at once; 3 leave after one walk round.</p>
+                </div>
+                <div class="fishbone-branch">
+                  <h4>Seat Holding</h4>
+                  <p>7 seats hold only bags, reducing seats actually in use.</p>
+                </div>
+                <div class="fishbone-branch">
+                  <h4>Information Gap</h4>
+                  <p>No quick check at the door to know if waiting is worth it.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Unit II Panel -->
+          <div id="panel-u2" class="tab-panel" role="tabpanel" aria-labelledby="tab-u2" hidden>
+            <h3 style="margin-top: 0;">Five-Element Problem Statement</h3>
+            <div class="framing-chips">
+              <div class="framing-chip chip-c1">
+                <strong>WHO</strong>
+                CSE students preparing for exams
+              </div>
+              <div class="framing-chip chip-c2">
+                <strong>WHAT</strong>
+                Cannot find a free seat or know how long they will wait
+              </div>
+              <div class="framing-chip chip-c3">
+                <strong>WHERE + WHEN</strong>
+                Central Library ground-floor reading hall, weekdays 5:00–6:00 pm
+              </div>
+              <div class="framing-chip chip-c4">
+                <strong>WHY IT MATTERS</strong>
+                Students waste time walking rounds or leave without studying
+              </div>
+              <div class="framing-chip chip-c5" style="grid-column: 1 / -1;">
+                <strong>NO SOLUTION ASSUMED</strong>
+                Does not assume seat sensors, online bookings, or extra furniture
+              </div>
+            </div>
+
+            <div class="fishbone-box">
+              <h4 style="margin: 0 0 6px;">Boundary Statement</h4>
+              <p style="margin: 0; color: var(--text-muted);">
+                This project covers estimating immediate seat availability and wait time for the 60-seat ground-floor reading hall using three quick counts (F, W, R). It does not cover seat reservations, enforcing rules against unattended bags, or other rooms in the library.
+              </p>
+            </div>
+          </div>
+
+          <!-- Unit III Panel -->
+          <div id="panel-u3" class="tab-panel" role="tabpanel" aria-labelledby="tab-u3" hidden>
+            <h3 style="margin-top: 0;">Algorithm &amp; Flowchart</h3>
+            <div class="algo-grid">
+              <div>
+                <h4 style="margin: 0 0 8px;">Pseudocode</h4>
+                <pre class="code-block">START
+INPUT F, W, R
+
+IF any input is empty, negative, or not a whole number THEN
+  PRINT "Please enter valid numbers (0 or more)."
+  STOP
+END IF
+
+shortfall = W + 1 - F
+
+IF shortfall &lt;= 0 THEN
+  PRINT "You will get a seat now. Estimated wait: 0 minutes."
+ELSE IF R == 0 THEN
+  PRINT "No seats are being freed, so a wait cannot be estimated."
+ELSE
+  wait = CEIL(shortfall / R) * 10
+  PRINT "You will NOT get a seat now. Estimated wait: " + wait + " minutes."
+END IF
+STOP</pre>
+              </div>
+
+              <div>
+                <h4 style="margin: 0 0 8px;">Flowchart</h4>
+                <div class="flowchart-wrap">
+                  <svg class="flowchart-svg" viewBox="0 0 360 470" role="img" aria-label="Flowchart of SeatSense wait-time algorithm">
+                    <defs>
+                      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"/>
+                      </marker>
+                    </defs>
+
+                    <!-- Start -->
+                    <rect x="115" y="10" width="130" height="36" rx="18" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="2"/>
+                    <text x="180" y="33" text-anchor="middle" fill="var(--text-main)" font-size="13" font-weight="700">Start: Read F, W, R</text>
+                    <line x1="180" y1="46" x2="180" y2="68" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+
+                    <!-- Valid check -->
+                    <polygon points="180,70 275,105 180,140 85,105" fill="var(--bg-surface)" stroke="var(--primary)" stroke-width="2"/>
+                    <text x="180" y="109" text-anchor="middle" fill="var(--text-main)" font-size="12" font-weight="700">Valid whole &ge; 0?</text>
+                    <!-- No branch -->
+                    <line x1="275" y1="105" x2="310" y2="105" stroke="var(--text-muted)" stroke-width="2"/>
+                    <text x="290" y="98" font-size="11" fill="var(--text-muted)">No</text>
+                    <rect x="255" y="148" width="98" height="42" rx="8" fill="var(--amber-bg)" stroke="var(--amber-border)" stroke-width="2"/>
+                    <text x="304" y="173" text-anchor="middle" fill="var(--amber-text)" font-size="11" font-weight="700">Show error</text>
+                    <line x1="310" y1="105" x2="310" y2="146" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+
+                    <!-- Yes branch -->
+                    <line x1="180" y1="140" x2="180" y2="168" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+                    <text x="190" y="158" font-size="11" fill="var(--text-muted)">Yes</text>
+
+                    <!-- Shortfall box -->
+                    <rect x="95" y="170" width="170" height="38" rx="8" fill="var(--bg-surface)" stroke="var(--primary)" stroke-width="2"/>
+                    <text x="180" y="194" text-anchor="middle" fill="var(--text-main)" font-size="12" font-weight="700">shortfall = W + 1 - F</text>
+                    <line x1="180" y1="208" x2="180" y2="230" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+
+                    <!-- Shortfall <= 0? -->
+                    <polygon points="180,232 265,264 180,296 95,264" fill="var(--bg-surface)" stroke="var(--primary)" stroke-width="2"/>
+                    <text x="180" y="268" text-anchor="middle" fill="var(--text-main)" font-size="12" font-weight="700">shortfall &le; 0?</text>
+
+                    <!-- Yes -> Seat now -->
+                    <line x1="95" y1="264" x2="48" y2="264" stroke="var(--text-muted)" stroke-width="2"/>
+                    <line x1="48" y1="264" x2="48" y2="322" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+                    <text x="68" y="256" font-size="11" fill="var(--text-muted)">Yes</text>
+                    <rect x="6" y="324" width="96" height="44" rx="8" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="2"/>
+                    <text x="54" y="344" text-anchor="middle" fill="var(--green-text)" font-size="11" font-weight="700">Seat now</text>
+                    <text x="54" y="359" text-anchor="middle" fill="var(--green-text)" font-size="11">Wait: 0 min</text>
+
+                    <!-- No -> R == 0? -->
+                    <line x1="180" y1="296" x2="180" y2="324" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+                    <text x="190" y="314" font-size="11" fill="var(--text-muted)">No</text>
+                    <polygon points="180,326 245,355 180,384 115,355" fill="var(--bg-surface)" stroke="var(--primary)" stroke-width="2"/>
+                    <text x="180" y="359" text-anchor="middle" fill="var(--text-main)" font-size="12" font-weight="700">R == 0?</text>
+
+                    <!-- R==0 Yes -> Cannot estimate -->
+                    <line x1="245" y1="355" x2="296" y2="355" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+                    <text x="266" y="348" font-size="11" fill="var(--text-muted)">Yes</text>
+                    <rect x="250" y="398" width="104" height="48" rx="8" fill="var(--amber-bg)" stroke="var(--amber-border)" stroke-width="2"/>
+                    <text x="302" y="420" text-anchor="middle" fill="var(--amber-text)" font-size="11" font-weight="700">Cannot</text>
+                    <text x="302" y="435" text-anchor="middle" fill="var(--amber-text)" font-size="11" font-weight="700">estimate</text>
+                    <line x1="298" y1="355" x2="298" y2="396" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+
+                    <!-- R==0 No -> Compute wait -->
+                    <line x1="180" y1="384" x2="180" y2="404" stroke="var(--text-muted)" stroke-width="2" marker-end="url(#arrow)"/>
+                    <text x="188" y="398" font-size="11" fill="var(--text-muted)">No</text>
+                    <rect x="75" y="406" width="160" height="48" rx="8" fill="var(--red-bg)" stroke="var(--red-border)" stroke-width="2"/>
+                    <text x="155" y="426" text-anchor="middle" fill="var(--red-text)" font-size="11" font-weight="700">ceil(shortfall/R) * 10</text>
+                    <text x="155" y="442" text-anchor="middle" fill="var(--red-text)" font-size="11">Show wait in minutes</text>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Unit IV Panel -->
+          <div id="panel-u4" class="tab-panel" role="tabpanel" aria-labelledby="tab-u4" hidden>
+            <h3 style="margin-top: 0;">AI-Output Evaluation &amp; Refinements</h3>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Check Item</th>
+                    <th>First Draft</th>
+                    <th>Issue Found</th>
+                    <th>Final Fix</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Queue spot (+1)</td>
+                    <td>Used <code>W - F</code></td>
+                    <td>Forgot the current student needs a seat too</td>
+                    <td>Changed to <code>W + 1 - F</code></td>
+                  </tr>
+                  <tr>
+                    <td>Zero turnover (R = 0)</td>
+                    <td>Divided by <code>R</code> directly</td>
+                    <td>Caused divide-by-zero error when nobody left</td>
+                    <td>Added <code>R == 0</code> check with clear message</td>
+                  </tr>
+                  <tr>
+                    <td>Rounding wait time</td>
+                    <td>Used decimal minutes</td>
+                    <td>Hard to read and misleadingly exact</td>
+                    <td>Rounded up in 10-min steps: <code>ceil(shortfall / R) * 10</code></td>
+                  </tr>
+                  <tr>
+                    <td>Input validation</td>
+                    <td>Accepted blanks or decimals</td>
+                    <td>Produced broken results on bad inputs</td>
+                    <td>Require whole numbers &ge; 0</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="refinement-grid">
+              <div class="refinement-card">
+                <h4 style="margin: 0 0 6px;">Refinement Round 1</h4>
+                <p style="margin: 0; color: var(--text-muted); font-size: 0.94rem;">
+                  Added <code>+ 1</code> to include the student checking the hall, added whole-number validation, and handled <code>R = 0</code> safely without division errors.
+                </p>
+              </div>
+              <div class="refinement-card">
+                <h4 style="margin: 0 0 6px;">Refinement Round 2</h4>
+                <p style="margin: 0; color: var(--text-muted); font-size: 0.94rem;">
+                  Verified the boundary case <code>(6, 5, 4)</code> gives 0-minute wait and rounded positive waits up to the next 10-minute block.
+                </p>
+              </div>
+            </div>
+
+            <h4 style="margin: 0 0 8px;">Final Pseudocode</h4>
+            <pre class="code-block">INPUT F, W, R
+VALIDATE F, W, R are whole numbers >= 0
+shortfall = W + 1 - F
+IF shortfall <= 0:
+  OUTPUT "You will get a seat now. Estimated wait: 0 minutes."
+ELSE IF R == 0:
+  OUTPUT "No seats are being freed, so a wait cannot be estimated."
+ELSE:
+  wait = CEIL(shortfall / R) * 10
+  OUTPUT "You will NOT get a seat now. Estimated wait: " + wait + " minutes."</pre>
+          </div>
+        </div>
+
+        <!-- Test cases panel + Known limitations -->
+        <div class="story-bottom-grid">
+          <div class="card">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+              <div>
+                <h3 style="margin: 0;">Test Cases</h3>
+                <p style="margin: 2px 0 0; font-size: 0.9rem; color: var(--text-muted);">Verify all five required scenarios directly in your browser.</p>
+              </div>
+              <button type="button" id="runTestsBtn" class="btn btn-primary btn-sm">Run all tests</button>
+            </div>
+            <div id="testResultsList" class="test-list" aria-live="polite"></div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin: 0;">Known Limitations</h3>
+            <ol class="limitations-list">
+              <li>Depends on manual counts (F, W, R) observed at the entrance.</li>
+              <li>Assumes seats continue to open at the same 10-minute rate.</li>
+              <li>Does not separate bag-held desks unless toggled in the Hall Map.</li>
+              <li>Reports wait time in 10-minute blocks rather than exact minutes.</li>
+              <li>Applies only to the 60-seat ground-floor reading hall.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         6. ABOUT
+         ====================================================================== -->
+    <section id="about" class="section fade-in">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Project Details</span>
+          <h2 class="section-title">About</h2>
+        </div>
+
+        <div class="card">
+          <div class="about-meta">
+            <div class="meta-box">
+              <div class="meta-label">Course Name</div>
+              <div style="font-weight: 700; font-size: 1.05rem;">Introduction to Problem Solving</div>
+            </div>
+            <div class="meta-box">
+              <div class="meta-label">Student Name</div>
+              <div style="font-weight: 700; font-size: 1.05rem;">[Student Name Placeholder]</div>
+            </div>
+          </div>
+
+          <h3 style="margin: 0 0 8px; font-size: 1.08rem;">Reflection</h3>
+          <p style="margin: 0; color: var(--text-muted);">
+            Observing the Central Library reading hall on Mon 23 Nov showed that the hardest part of a campus bottleneck is not always the lack of chairs—it is arriving without knowing whether to stay or walk away. Framing the problem carefully before writing code helped us include the student's own spot in the queue, handle zero-turnover situations, and test every boundary case cleanly.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      SeatSense: Library Reading Hall Seat Finder &middot; Built for Introduction to Problem Solving &middot; Runs locally in your browser with no backend.
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       APPLICATION LOGIC (Organized in clear modules)
+       ======================================================================== -->
+  <script>
+    (function () {
+      "use strict";
+
+      /* ======================================================================
+         MODULE 1: CORE SEAT EVALUATION ALGORITHM (Shared across all features)
+         ====================================================================== */
+      function parseWholeNumber(rawValue, inputEl) {
+        if (inputEl && inputEl.validity && inputEl.validity.badInput) {
+          return null;
+        }
+        const trimmed = String(rawValue ?? "").trim();
+        if (!/^\d+$/.test(trimmed)) {
+          return null;
+        }
+        return Number(trimmed);
+      }
+
+      /**
+       * Exact implementation of the specification:
+       * - shortfall = W + 1 - F
+       * - shortfall <= 0 -> green: "You will get a seat now. Estimated wait: 0 minutes."
+       * - R == 0 -> amber: "No seats are being freed, so a wait cannot be estimated."
+       * - else -> wait = ceil(shortfall / R) * 10 -> red: "You will NOT get a seat now. Estimated wait: X minutes."
+       */
+      function evaluateSeatCheck(F, W, R) {
+        if (F === null || W === null || R === null) {
+          return {
+            valid: false,
+            state: "amber",
+            shortfall: null,
+            wait: null,
+            message: "Please enter valid numbers (0 or more)."
+          };
+        }
+
+        const shortfall = W + 1 - F;
+
+        if (shortfall <= 0) {
+          return {
+            valid: true,
+            state: "green",
+            shortfall,
+            wait: 0,
+            message: "You will get a seat now. Estimated wait: 0 minutes."
+          };
+        }
+
+        if (R === 0) {
+          return {
+            valid: true,
+            state: "amber",
+            shortfall,
+            wait: null,
+            message: "No seats are being freed, so a wait cannot be estimated."
+          };
+        }
+
+        const wait = Math.ceil(shortfall / R) * 10;
+        return {
+          valid: true,
+          state: "red",
+          shortfall,
+          wait,
+          message: `You will NOT get a seat now. Estimated wait: ${wait} minutes.`
+        };
+      }
+
+      const STATE_ICONS = {
+        green: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+        amber: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m10.29 3.86-8.48 14.6A2 2 0 0 0 3.53 21h16.94a2 2 0 0 0 1.72-2.54l-8.48-14.6a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+        red: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`
+      };
+
+      /* ======================================================================
+         MODULE 2: THEME & MOBILE NAVIGATION
+         ====================================================================== */
+      const htmlEl = document.documentElement;
+      const themeToggleBtn = document.getElementById("themeToggleBtn");
+      const themeIconSun = document.getElementById("themeIconSun");
+      const themeIconMoon = document.getElementById("themeIconMoon");
+
+      themeToggleBtn.addEventListener("click", () => {
+        const isDark = htmlEl.getAttribute("data-theme") === "dark";
+        const nextTheme = isDark ? "light" : "dark";
+        htmlEl.setAttribute("data-theme", nextTheme);
+        themeIconSun.hidden = nextTheme !== "dark";
+        themeIconMoon.hidden = nextTheme === "dark";
+        themeToggleBtn.setAttribute("aria-label", nextTheme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+      });
+
+      const menuToggleBtn = document.getElementById("menuToggleBtn");
+      const mobileMenu = document.getElementById("mobileMenu");
+
+      menuToggleBtn.addEventListener("click", () => {
+        const isOpen = mobileMenu.classList.toggle("is-open");
+        menuToggleBtn.setAttribute("aria-expanded", String(isOpen));
+      });
+
+      mobileMenu.querySelectorAll("a").forEach((link) => {
+        link.addEventListener("click", () => {
+          mobileMenu.classList.remove("is-open");
+          menuToggleBtn.setAttribute("aria-expanded", "false");
+        });
+      });
+
+      /* ======================================================================
+         MODULE 3: SEAT CHECKER UI, PROGRESS BAR, WORKING & IN-MEMORY HISTORY
+         ====================================================================== */
+      const checkerForm = document.getElementById("checkerForm");
+      const checkerF = document.getElementById("checkerF");
+      const checkerW = document.getElementById("checkerW");
+      const checkerR = document.getElementById("checkerR");
+      const checkerResetBtn = document.getElementById("checkerResetBtn");
+
+      const checkerResultBox = document.getElementById("checkerResultBox");
+      const checkerResultIcon = document.getElementById("checkerResultIcon");
+      const checkerResultMsg = document.getElementById("checkerResultMsg");
+
+      const queueMeter = document.getElementById("queueMeter");
+      const queuePosLabel = document.getElementById("queuePosLabel");
+      const queueSeatsLabel = document.getElementById("queueSeatsLabel");
+      const queueProgressBar = document.getElementById("queueProgressBar");
+      const queueProgressFill = document.getElementById("queueProgressFill");
+      const queueCaption = document.getElementById("queueCaption");
+
+      const workingWrap = document.getElementById("workingWrap");
+      const workingToggleBtn = document.getElementById("workingToggleBtn");
+      const workingSteps = document.getElementById("workingSteps");
+
+      const historyList = document.getElementById("historyList");
+      const checkHistory = []; // In-memory only (last 5 checks)
+
+      function renderWorkingSteps(F, W, R, outcome) {
+        const totalNeedingSeat = W + 1;
+        let decisionLine = "";
+        if (outcome.shortfall <= 0) {
+          decisionLine = `Since shortfall (${outcome.shortfall}) &le; 0, there is a free seat for you right now (0 minutes wait).`;
+        } else if (R === 0) {
+          decisionLine = `Shortfall is ${outcome.shortfall} (&gt; 0), and R = 0, so a wait time cannot be estimated.`;
+        } else {
+          const ratio = (outcome.shortfall / R).toFixed(2);
+          decisionLine = `wait = ceil(${outcome.shortfall} / ${R}) &times; 10 = ceil(${ratio}) &times; 10 = ${outcome.wait} minutes.`;
+        }
+
+        workingSteps.innerHTML = `
+          <strong>Step-by-step calculation:</strong>
+          <ol>
+            <li>Inputs: F = ${F}, W = ${W}, R = ${R}.</li>
+            <li>Seats needed up to you: W + 1 = ${W} + 1 = ${totalNeedingSeat}.</li>
+            <li>Shortfall = (W + 1) &minus; F = ${totalNeedingSeat} &minus; ${F} = ${outcome.shortfall}.</li>
+            <li>${decisionLine}</li>
+          </ol>
+        `;
+      }
+
+      function renderQueueBar(F, W) {
+        const yourSpot = W + 1;
+        const pct = Math.min(100, Math.round((F / yourSpot) * 100));
+        queueMeter.hidden = false;
+        queuePosLabel.textContent = `Your spot in queue: #${yourSpot} of ${yourSpot}`;
+        queueSeatsLabel.textContent = `Free seats: ${F}`;
+        queueProgressBar.setAttribute("aria-valuenow", String(pct));
+        queueProgressFill.style.width = `${pct}%`;
+
+        if (F >= yourSpot) {
+          queueCaption.textContent = `Free seats (${F}) cover all ${yourSpot} spots including yours.`;
+        } else {
+          const aheadNeeded = yourSpot - F;
+          queueCaption.textContent = `Free seats cover ${F} of ${yourSpot} spots. ${aheadNeeded} more seat${aheadNeeded === 1 ? "" : "s"} needed for your turn.`;
+        }
+      }
+
+      function renderHistory() {
+        if (checkHistory.length === 0) {
+          historyList.innerHTML = `<li style="color: var(--text-muted); font-size: 0.92rem;">No checks run yet.</li>`;
+          return;
+        }
+
+        historyList.innerHTML = checkHistory.map((item) => {
+          const badgeClass = `badge-${item.state}`;
+          return `
+            <li class="history-item">
+              <span><strong>F=${item.F}</strong>, <strong>W=${item.W}</strong>, <strong>R=${item.R}</strong></span>
+              <span class="history-badge ${badgeClass}">${item.shortLabel}</span>
+            </li>
+          `;
+        }).join("");
+      }
+
+      function runSeatChecker(recordHistory = true) {
+        const F = parseWholeNumber(checkerF.value, checkerF);
+        const W = parseWholeNumber(checkerW.value, checkerW);
+        const R = parseWholeNumber(checkerR.value, checkerR);
+        const outcome = evaluateSeatCheck(F, W, R);
+
+        checkerResultBox.classList.remove("state-green", "state-amber", "state-red");
+        checkerResultBox.classList.add(`state-${outcome.state}`);
+        checkerResultIcon.innerHTML = STATE_ICONS[outcome.state];
+        checkerResultMsg.textContent = outcome.message;
+
+        if (!outcome.valid) {
+          queueMeter.hidden = true;
+          workingWrap.hidden = true;
+          return;
+        }
+
+        renderQueueBar(F, W);
+        workingWrap.hidden = false;
+        renderWorkingSteps(F, W, R, outcome);
+
+        if (recordHistory) {
+          let shortLabel = "Seat now (0m)";
+          if (outcome.state === "amber") shortLabel = "Cannot estimate";
+          if (outcome.state === "red") shortLabel = `Wait ${outcome.wait} min`;
+
+          checkHistory.unshift({ F, W, R, state: outcome.state, shortLabel });
+          if (checkHistory.length > 5) {
+            checkHistory.pop();
+          }
+          renderHistory();
+        }
+      }
+
+      checkerForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        runSeatChecker(true);
+      });
+
+      checkerResetBtn.addEventListener("click", () => {
+        checkerForm.reset();
+        checkerResultBox.classList.remove("state-green", "state-amber", "state-red");
+        checkerResultIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`;
+        checkerResultMsg.textContent = 'Enter your counts and select "Check my seat" to see your result.';
+        queueMeter.hidden = true;
+        workingWrap.hidden = true;
+        workingSteps.hidden = true;
+        workingToggleBtn.setAttribute("aria-expanded", "false");
+        workingToggleBtn.textContent = "Show my working";
+        checkerF.focus();
+      });
+
+      workingToggleBtn.addEventListener("click", () => {
+        const isHidden = workingSteps.hidden;
+        workingSteps.hidden = !isHidden;
+        workingToggleBtn.setAttribute("aria-expanded", String(isHidden));
+        workingToggleBtn.textContent = isHidden ? "Hide my working" : "Show my working";
+      });
+
+      document.querySelectorAll(".example-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          checkerF.value = btn.dataset.f;
+          checkerW.value = btn.dataset.w;
+          checkerR.value = btn.dataset.r;
+          runSeatChecker(true);
+        });
+      });
+
+      /* ======================================================================
+         MODULE 4: INTERACTIVE HALL MAP (60 SEATS: 6 ROWS x 10)
+         ====================================================================== */
+      const SEAT_STATES = ["free", "occupied", "bag"];
+      const ROW_LABELS = ["A", "B", "C", "D", "E", "F"];
+      let seats = new Array(60).fill("free");
+
+      const hallGrid = document.getElementById("hallGrid");
+      const countFreeEl = document.getElementById("countFree");
+      const countOccupiedEl = document.getElementById("countOccupied");
+      const countBagEl = document.getElementById("countBag");
+      const bagAsFreeToggle = document.getElementById("bagAsFreeToggle");
+      const effectiveFreeNote = document.getElementById("effectiveFreeNote");
+
+      const load5pmBtn = document.getElementById("load5pmBtn");
+      const clearHallBtn = document.getElementById("clearHallBtn");
+      const randomizeHallBtn = document.getElementById("randomizeHallBtn");
+      const useMapInCheckerBtn = document.getElementById("useMapInCheckerBtn");
+
+      function getHallCounts() {
+        let free = 0;
+        let occupied = 0;
+        let bag = 0;
+        seats.forEach((s) => {
+          if (s === "free") free++;
+          else if (s === "occupied") occupied++;
+          else bag++;
+        });
+        return { free, occupied, bag };
+      }
+
+      function getEffectiveFreeCount() {
+        const { free, bag } = getHallCounts();
+        return bagAsFreeToggle.checked ? free + bag : free;
+      }
+
+      function renderHall() {
+        const countBagsAsFree = bagAsFreeToggle.checked;
+        hallGrid.innerHTML = "";
+
+        seats.forEach((state, idx) => {
+          const row = ROW_LABELS[Math.floor(idx / 10)];
+          const col = (idx % 10) + 1;
+          const seatCode = `${row}${col}`;
+          const stateText = state === "free" ? "Free" : state === "occupied" ? "Occupied" : "Held by bag only";
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "seat-btn" + (countBagsAsFree ? " bag-counted-free" : "");
+          btn.dataset.state = state;
+          btn.setAttribute("aria-label", `Seat ${seatCode}: ${stateText}. Click to change state.`);
+          btn.innerHTML = `<span>${seatCode}</span><span style="font-size:0.65rem; opacity:0.85;">${state === "bag" ? "Bag" : state === "free" ? "Free" : "Full"}</span>`;
+
+          btn.addEventListener("click", () => {
+            const nextIndex = (SEAT_STATES.indexOf(seats[idx]) + 1) % SEAT_STATES.length;
+            seats[idx] = SEAT_STATES[nextIndex];
+            renderHall();
+          });
+
+          hallGrid.appendChild(btn);
+        });
+
+        const counts = getHallCounts();
+        countFreeEl.textContent = String(counts.free);
+        countOccupiedEl.textContent = String(counts.occupied);
+        countBagEl.textContent = String(counts.bag);
+
+        const effectiveFree = getEffectiveFreeCount();
+        effectiveFreeNote.innerHTML = countBagsAsFree
+          ? `Free seats to send to Seat Checker: <strong>${effectiveFree}</strong> (${counts.free} free + ${counts.bag} bag-held)`
+          : `Free seats to send to Seat Checker: <strong>${effectiveFree}</strong>`;
+      }
+
+      function load5pmExample() {
+        // Exactly 53 occupied, 7 bag-only, 0 free
+        const list = new Array(53).fill("occupied").concat(new Array(7).fill("bag"));
+        // Distribute bag-only seats naturally across rows while keeping exact counts
+        seats = new Array(60).fill("occupied");
+        [4, 12, 23, 31, 40, 48, 57].forEach((pos) => {
+          seats[pos] = "bag";
+        });
+        renderHall();
+      }
+
+      load5pmBtn.addEventListener("click", load5pmExample);
+
+      clearHallBtn.addEventListener("click", () => {
+        seats = new Array(60).fill("free");
+        renderHall();
+      });
+
+      randomizeHallBtn.addEventListener("click", () => {
+        seats = Array.from({ length: 60 }, () => {
+          const r = Math.random();
+          if (r < 0.18) return "free";
+          if (r < 0.30) return "bag";
+          return "occupied";
+        });
+        renderHall();
+      });
+
+      bagAsFreeToggle.addEventListener("change", () => {
+        renderHall();
+      });
+
+      useMapInCheckerBtn.addEventListener("click", () => {
+        const effectiveFree = getEffectiveFreeCount();
+        checkerF.value = String(effectiveFree);
+        document.getElementById("checker").scrollIntoView({ behavior: "smooth" });
+
+        // If W and R already have valid numbers, update the result immediately; otherwise guide focus to W
+        const W = parseWholeNumber(checkerW.value, checkerW);
+        const R = parseWholeNumber(checkerR.value, checkerR);
+        if (W !== null && R !== null) {
+          runSeatChecker(true);
+        } else {
+          checkerW.focus();
+        }
+      });
+
+      // Initialize Hall Map with the 5 pm observed example
+      load5pmExample();
+
+      /* ======================================================================
+         MODULE 5: COMPARE METHODS (APPROACH A vs APPROACH B)
+         ====================================================================== */
+      const compareF = document.getElementById("compareF");
+      const compareW = document.getElementById("compareW");
+      const compareR = document.getElementById("compareR");
+      const compareResultA = document.getElementById("compareResultA");
+      const compareResultB = document.getElementById("compareResultB");
+
+      function updateComparison() {
+        const F = parseWholeNumber(compareF.value, compareF);
+        const W = parseWholeNumber(compareW.value, compareW);
+        const R = parseWholeNumber(compareR.value, compareR);
+
+        compareResultA.classList.remove("state-green", "state-amber", "state-red");
+        compareResultB.classList.remove("state-green", "state-amber", "state-red");
+
+        if (F === null || W === null || R === null) {
+          compareResultA.classList.add("state-amber");
+          compareResultA.textContent = "Please enter valid numbers (0 or more).";
+          compareResultB.classList.add("state-amber");
+          compareResultB.textContent = "Please enter valid numbers (0 or more).";
+          return;
+        }
+
+        // Approach A: simple yes/no (is W < F?)
+        if (W < F) {
+          compareResultA.classList.add("state-green");
+          compareResultA.textContent = "Yes — you get a seat now. (No wait-time logic needed.)";
+        } else {
+          compareResultA.classList.add("state-red");
+          compareResultA.textContent = "No — you do not get a seat now. Wait time: unknown.";
+        }
+
+        // Approach B: wait-time model with R
+        const outcomeB = evaluateSeatCheck(F, W, R);
+        compareResultB.classList.add(`state-${outcomeB.state}`);
+        compareResultB.textContent = outcomeB.message;
+      }
+
+      [compareF, compareW, compareR].forEach((el) => {
+        el.addEventListener("input", updateComparison);
+      });
+      updateComparison();
+
+      /* ======================================================================
+         MODULE 6: PROJECT STORY TABS & AUTOMATED TEST RUNNER
+         ====================================================================== */
+      const tabButtons = document.querySelectorAll(".tab-btn");
+      const tabPanels = document.querySelectorAll(".tab-panel");
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          tabButtons.forEach((b) => b.setAttribute("aria-selected", "false"));
+          tabPanels.forEach((p) => { p.hidden = true; });
+          btn.setAttribute("aria-selected", "true");
+          const target = document.getElementById(btn.getAttribute("aria-controls"));
+          if (target) target.hidden = false;
+        });
+      });
+
+      const TEST_CASES = [
+        { F: 12, W: 5, R: 4, expectedState: "green", expectedText: "You will get a seat now. Estimated wait: 0 minutes.", label: "(12, 5, 4) -> seat now" },
+        { F: 6, W: 5, R: 4, expectedState: "green", expectedText: "You will get a seat now. Estimated wait: 0 minutes.", label: "(6, 5, 4) -> seat now (boundary)" },
+        { F: 2, W: 9, R: 4, expectedState: "red", expectedText: "You will NOT get a seat now. Estimated wait: 20 minutes.", label: "(2, 9, 4) -> 20 minutes" },
+        { F: 0, W: 0, R: 4, expectedState: "red", expectedText: "You will NOT get a seat now. Estimated wait: 10 minutes.", label: "(0, 0, 4) -> 10 minutes" },
+        { F: 3, W: 8, R: 0, expectedState: "amber", expectedText: "No seats are being freed, so a wait cannot be estimated.", label: "(3, 8, 0) -> cannot estimate" }
+      ];
+
+      const runTestsBtn = document.getElementById("runTestsBtn");
+      const testResultsList = document.getElementById("testResultsList");
+
+      function renderInitialTests() {
+        testResultsList.innerHTML = TEST_CASES.map((tc) => `
+          <div class="test-row">
+            <span><strong>${tc.label}</strong></span>
+            <span class="history-badge" style="background: var(--bg-subtle); color: var(--text-muted);">Not run</span>
+          </div>
+        `).join("");
+      }
+
+      runTestsBtn.addEventListener("click", () => {
+        testResultsList.innerHTML = TEST_CASES.map((tc) => {
+          const actual = evaluateSeatCheck(tc.F, tc.W, tc.R);
+          const passed = actual.state === tc.expectedState && actual.message === tc.expectedText;
+          return `
+            <div class="test-row">
+              <div>
+                <strong>${tc.label}</strong>
+                <div style="font-size: 0.84rem; color: var(--text-muted);">${actual.message}</div>
+              </div>
+              <span class="history-badge ${passed ? "badge-green" : "badge-red"}">
+                ${passed ? "Pass" : "Fail"}
+              </span>
+            </div>
+          `;
+        }).join("");
+      });
+
+      renderInitialTests();
+    })();
+  </script>
+</body>
+</html>
